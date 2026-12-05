@@ -84,6 +84,9 @@ public class ValutEntry {
     public String getNote() {
         return note;
     }
+    public String getPassword() {
+        return password;
+    }
 
     public void setNote(String note) {
         this.note = note;
@@ -103,5 +106,9 @@ public class ValutEntry {
 
     public void setUpdatedAt(long updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
     }
 }

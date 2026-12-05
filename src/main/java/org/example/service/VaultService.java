@@ -1,5 +1,6 @@
 package org.example.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import org.example.crpto.CryptoUntils;
 import org.example.crpto.KeyDeriver;
 import org.example.stores.EntryDao;
@@ -7,8 +8,12 @@ import org.example.stores.MetaDao;
 import org.example.stores.ValutEntry;
 
 import javax.crypto.SecretKey;
+import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.security.SecureRandom;
 import java.util.List;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 
 public class VaultService {
     private final MetaDao metaDao =new MetaDao();
@@ -136,6 +141,89 @@ public class VaultService {
         }
         return sb.toString();
 
+
+    }
+
+    public void lock()
+    {
+        this.sessionkey=null;
+
+    }
+
+    public boolean isUnlocked()
+    {
+        return sessionkey!=null;
+    }
+
+    public void exportEncryptedData(String filePath,String backupPassword)
+    {
+        if(sessionkey==null)
+        {
+            throw new RuntimeException("请先解锁密码本");
+        }
+        try{
+            List<ValutEntry> allEntries = entryDao.findAll();
+            for(ValutEntry entry:allEntries)
+            {
+                byte[] blob=entryDao.findPasswordBlobById(entry.getId());
+                if(blob!=null)
+                {
+                    entry.setPassword(CryptoUntils.decrypt(sessionkey,blob));
+
+
+                }
+            }
+            ObjectMapper mapper=new ObjectMapper();
+            String json=mapper.writeValueAsString(allEntries);
+            byte[] backupSalt=KeyDeriver.generateSalt();
+            SecretKey backupKey=KeyDeriver.deriveKey(backupPassword,backupSalt);
+            byte[] encryptedJson=CryptoUntils.encrypt(backupKey,json);
+
+            java.nio.ByteBuffer buffer = java.nio.ByteBuffer.allocate(backupSalt.length + encryptedJson.length);
+            buffer.put(backupSalt);
+            buffer.put(encryptedJson);
+
+            java.nio.file.Files.write(java.nio.file.Paths.get(filePath), buffer.array());
+
+
+
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+
+
+    }
+
+    public void importEncryptedData(String filePath,String backupPassword)
+    {
+        try {
+            byte[] fileData=java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(filePath));
+            if(fileData.length<=16)
+            {
+                throw new RuntimeException("文件内容格式错误");
+
+            }
+            java.nio.ByteBuffer buffer = java.nio.ByteBuffer.wrap(fileData);
+            byte[] backupSalt = new byte[16];
+            buffer.get(backupSalt);
+            byte[] encryptedJson = new byte[buffer.remaining()];
+            buffer.get(encryptedJson);
+            SecretKey backupKey=KeyDeriver.deriveKey(backupPassword,backupSalt);
+            String json = CryptoUntils.decrypt(backupKey, encryptedJson);
+            ObjectMapper mapper=new ObjectMapper();
+
+            com.fasterxml.jackson.core.type.TypeReference<List<ValutEntry>> typeRef = new com.fasterxml.jackson.core.type.TypeReference<>() {};
+            List<ValutEntry> importedEntries = mapper.readValue(json, typeRef);
+
+            for (ValutEntry entry : importedEntries) {
+                if (sessionkey == null) throw new RuntimeException("请先登录当前密码本再导入！");
+                byte[] newBlob = CryptoUntils.encrypt(sessionkey, entry.getPassword());
+                entryDao.insert(entry, newBlob);
+            }
+
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
 
     }
 

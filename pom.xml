@@ -42,6 +42,13 @@
             <artifactId>sqlite-jdbc</artifactId>
             <version>3.45.1.0</version> <!-- 版本号用最新的即可 -->
         </dependency>
+
+        <!-- Jackson JSON 处理库 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>2.15.2</version>
+        </dependency>
     </dependencies>
 
 

@@ -1,32 +1,52 @@
 package org.example.ui;
 
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.event.EventHandler;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+import javafx.stage.Window;
+import javafx.util.Duration;
 import org.example.service.VaultService;
 import org.example.stores.DatabaseManager;
 import org.example.stores.MetaDao;
 
 import java.awt.*;
+import java.util.ArrayList;
 
 public class VaultApp extends Application {
     private final VaultService vaultService = new VaultService();
 
     private boolean isFirstTime;
+    private long lastActiveTime=System.currentTimeMillis();
+    private final long TIMEOUT_MS = 10_000;
+
+    private Timeline idleTimeline;
+
+    private final EventHandler<MouseEvent> mouseActivityHandler = e -> lastActiveTime = System.currentTimeMillis();
+    private final EventHandler<KeyEvent> keyActivityHandler = e -> lastActiveTime = System.currentTimeMillis();
 
 
     @Override
-    public void start(Stage primaryStage) throws Exception {
+    public void start(Stage primaryStage) {
         DatabaseManager.initialize();
-        primaryStage.setTitle("密码本-登录");
+        setupActivityMonitor(primaryStage);
+        showLogin(primaryStage);
+    }
 
+    private void showLogin(Stage primaryStage) {
         MetaDao metaDao = new MetaDao();
         isFirstTime = !metaDao.hasMeta();
 
@@ -66,6 +86,7 @@ public class VaultApp extends Application {
                     {
 
                         vaultService.init(masterPassword);
+                        pwdField.clear();
                         showAlert(Alert.AlertType.INFORMATION,"成功","密码设置成功");
                         isFirstTime = false;
                         actionBtn.setText("登录");
@@ -99,18 +120,11 @@ public class VaultApp extends Application {
         root.setPadding(new Insets(40));
         root.getChildren().addAll(titleLabel, pwdLabel, pwdField, actionBtn);
 
+
         Scene scene = new Scene(root, 400, 300);
         primaryStage.setTitle("Java 密码管理器");
         primaryStage.setScene(scene);
         primaryStage.show();
-
-
-
-
-
-
-
-
 
     }
     private void showAlert(Alert.AlertType alertType,String title,String content)
@@ -120,6 +134,59 @@ public class VaultApp extends Application {
         alert.setHeaderText(null);
         alert.setContentText(content);
         alert.showAndWait();
+    }
+
+    private void setupActivityMonitor(Stage primaryStage)
+    {
+        primaryStage.sceneProperty().addListener((obs, oldScene, newScene) -> {
+            detachSceneListeners(oldScene);
+            attachSceneListeners(newScene);
+        });
+        attachSceneListeners(primaryStage.getScene());
+
+        idleTimeline = new Timeline(new KeyFrame(Duration.seconds(5), e -> checkIdle(primaryStage)));
+        idleTimeline.setCycleCount(Animation.INDEFINITE);
+        idleTimeline.play();
+    }
+
+    private void attachSceneListeners(Scene scene)
+    {
+        if (scene == null) {
+            return;
+        }
+        scene.addEventFilter(MouseEvent.ANY, mouseActivityHandler);
+        scene.addEventFilter(KeyEvent.ANY, keyActivityHandler);
+    }
+
+    private void detachSceneListeners(Scene scene)
+    {
+        if (scene == null) {
+            return;
+        }
+        scene.removeEventFilter(MouseEvent.ANY, mouseActivityHandler);
+        scene.removeEventFilter(KeyEvent.ANY, keyActivityHandler);
+    }
+
+    private void checkIdle(Stage primaryStage)
+    {
+        long now = System.currentTimeMillis();
+        if (now - lastActiveTime > TIMEOUT_MS && vaultService.isUnlocked()) {
+            vaultService.lock();
+
+            Platform.runLater(() -> {
+                for (Window window : new ArrayList<>(Window.getWindows())) {
+                    if (window != primaryStage) {
+                        window.hide();
+                    }
+                }
+
+                Alert alert = new Alert(Alert.AlertType.WARNING, "由于长时间未操作，密码本已自动锁定！");
+                alert.setHeaderText(null);
+                alert.showAndWait();
+
+                showLogin(primaryStage);
+            });
+        }
     }
 
     public static void main(String[] args) {

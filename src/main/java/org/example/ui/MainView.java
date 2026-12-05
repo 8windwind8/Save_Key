@@ -70,10 +70,12 @@ public class MainView {
             btn.setMaxWidth(Double.MAX_VALUE);
             HBox.setHgrow(btn, Priority.ALWAYS);
         }
+        Button exportBtn = new Button("导出备份");
+        Button importBtn = new Button("导入备份");
 
         HBox buttonBox = new HBox(10);
         buttonBox.setAlignment(Pos.CENTER);
-        buttonBox.getChildren().addAll(addBtn, viewBtn, deleteBtn);
+        buttonBox.getChildren().addAll(addBtn, viewBtn, deleteBtn,exportBtn,importBtn);
 
         viewBtn.disableProperty().bind(entryTable.getSelectionModel().selectedItemProperty().isNull());
         deleteBtn.disableProperty().bind(entryTable.getSelectionModel().selectedItemProperty().isNull());
@@ -179,7 +181,77 @@ public class MainView {
         });
 
 
+
+        importBtn.setOnAction(e -> {
+
+            TextInputDialog passwordDialog = new TextInputDialog();
+            passwordDialog.setTitle("导入备份");
+            passwordDialog.setHeaderText("请输入该备份文件的密码");
+            passwordDialog.setContentText("备份密码:");
+
+            passwordDialog.showAndWait().ifPresent(password -> {
+                if (password.isEmpty()) {
+                    new Alert(Alert.AlertType.WARNING, "备份密码不能为空！").showAndWait();
+                    return;
+                }
+
+
+                javafx.stage.FileChooser fileChooser = new javafx.stage.FileChooser();
+                fileChooser.setTitle("选择加密备份文件");
+                fileChooser.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("加密备份文件", "*.enc"));
+                java.io.File file = fileChooser.showOpenDialog(stage);
+
+                if (file != null) {
+                    try {
+
+                        vaultService.importEncryptedData(file.getAbsolutePath(), password);
+
+
+                        new Alert(Alert.AlertType.INFORMATION, "备份导入成功！").showAndWait();
+
+
+                        if (allEntries != null) {
+                            allEntries.clear();
+                            allEntries.addAll(vaultService.findAll());
+                            entryTable.getItems().clear();
+                            entryTable.getItems().addAll(allEntries);
+                        }
+
+                    } catch (Exception ex) {
+                        new Alert(Alert.AlertType.ERROR, ex.getMessage()).showAndWait();
+                    }
+                }
+            });
+        });
+
+
+
+
+        exportBtn.setOnAction(e -> {
+            TextInputDialog dialog = new TextInputDialog();
+            dialog.setTitle("导出备份");
+            dialog.setHeaderText("请设置一个备份密码\n(跨设备还原时需要输入此密码)");
+            dialog.setContentText("备份密码:");
+
+            dialog.showAndWait().ifPresent(password -> {
+                if (password.isEmpty()) return;
+                javafx.stage.FileChooser fileChooser = new javafx.stage.FileChooser();
+                fileChooser.setInitialFileName("vault_backup.enc");
+                java.io.File file = fileChooser.showSaveDialog(stage);
+                if (file != null) {
+                    try {
+                        vaultService.exportEncryptedData(file.getAbsolutePath(), password);
+                        new Alert(Alert.AlertType.INFORMATION, "备份导出成功！").showAndWait();
+                    } catch (Exception ex) {
+                        new Alert(Alert.AlertType.ERROR, ex.getMessage()).showAndWait();
+                    }
+                }
+            });
+        });
+
+
     }
+
 
     private void applyFilter(TableView<ValutEntry> entryTable, List<ValutEntry> allEntries, String keyword) {
         String k = keyword == null ? "" : keyword.trim().toLowerCase();
